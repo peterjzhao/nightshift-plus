@@ -1,7 +1,8 @@
 # nightshift-plus
 
 Keeps going where macOS Night Shift stops. While Night Shift is on, it takes out all blue, then slowly
-deepens to red-orange and dims the built-in display. It eases back out before Night Shift ends.
+deepens to red-orange. It eases back out before Night Shift ends. It changes color only and leaves
+brightness to you.
 
 Mac only. Built and used on macOS 26 with an M5 Pro; other Macs and macOS versions are untested. It relies on
 private Apple APIs, so a macOS update can break it.
@@ -32,7 +33,6 @@ The command is installed at `~/bin/nightshift-plus`.
 | `off` | Stops for tonight |
 | `on` | Resumes, and cancels a preview |
 | `set green <0-100>` | Green left at the deepest point (default 15; 0 is pure red) |
-| `set dim <0-90>` | How much to dim at the deepest point (default 50; 0 turns dimming off) |
 | `set ramp-in <minutes>` | Time to reach the deepest point (default 120) |
 | `set ramp-out <minutes>` | Time to ease back out before Night Shift ends (default 60) |
 
@@ -49,4 +49,4 @@ rm ~/Library/LaunchAgents/com.user.nightshiftplus.plist ~/bin/nightshift-plus
 rm -r ~/Library/Application\ Support/NightShiftPlus
 ```
 
-The first line also puts your Color Filters and brightness back.
+The first line also puts your Color Filters back.
