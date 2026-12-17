@@ -207,6 +207,18 @@ enum ColorFilters {
     }
 }
 
+// MARK: - Displays
+
+/// True while any screen other than the built-in one is connected (a monitor, a TV, Sidecar).
+/// Color Filters can't be limited to one screen, so the helper stands down rather than tint it.
+/// Online (not active) displays, so a screen that's only asleep doesn't flip it on and off.
+func externalDisplayConnected() -> Bool {
+    var ids = [CGDirectDisplayID](repeating: 0, count: 16)
+    var count: UInt32 = 0
+    guard CGGetOnlineDisplayList(16, &ids, &count) == .success else { return false }
+    return ids.prefix(Int(count)).contains { CGDisplayIsBuiltin($0) == 0 }
+}
+
 // MARK: - The night curve
 
 func smoothstep(_ x: Double) -> Double {
@@ -237,13 +249,14 @@ func nightLook(depth p: Double, blueGone b: Double, config: Config) -> Look {
 
 let blueFade: TimeInterval = 10 * 60
 
-func makePlan(now: Date, ns: NightShift?, config: Config) -> Plan {
+func makePlan(now: Date, ns: NightShift?, config: Config, external: Bool) -> Plan {
     if let until = config.previewUntil, until > now {
         return Plan(session: until, look: nightLook(depth: 1, blueGone: 1, config: config), progress: 1, why: "previewing")
     }
     guard let ns else { return Plan(why: "can't read Night Shift") }
     if let until = config.pausedUntil, until > now { return Plan(why: "paused until \(clock(until))") }
     guard ns.active else { return Plan(why: "Night Shift is off") }
+    if external { return Plan(why: "paused while an external monitor is connected") }
 
     let cal = Calendar.current
     guard let start = cal.nextDate(after: now, matching: ns.start, matchingPolicy: .nextTime, direction: .backward),
@@ -306,6 +319,12 @@ final class Daemon {
         RunLoop.main.add(timer, forMode: .common)
         DistributedNotificationCenter.default().addObserver(
             forName: reloadNotification, object: nil, queue: .main) { [unowned self] _ in tick() }
+        // A screen plugged in or out: act on it now rather than at the next 10-second tick. It fires
+        // several times per change and before the new layout settles, so wait a second; ticks are idempotent.
+        CGDisplayRegisterReconfigurationCallback({ _, flags, _ in
+            guard !flags.contains(.beginConfigurationFlag) else { return }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1) { daemon?.tick() }
+        }, nil)
         let workspace = NSWorkspace.shared.notificationCenter
         for name in [NSWorkspace.didWakeNotification, NSWorkspace.screensDidWakeNotification,
                      NSWorkspace.sessionDidBecomeActiveNotification] {
@@ -358,7 +377,7 @@ final class Daemon {
 
             var ns = reader?.read()
             if testClock != nil { ns?.active = true }
-            let plan = makePlan(now: now, ns: ns, config: loadConfig())
+            let plan = makePlan(now: now, ns: ns, config: loadConfig(), external: externalDisplayConnected())
             report(plan)
             defer { firstTick = false }
             guard let session = plan.session else {
@@ -482,7 +501,7 @@ func percent(_ x: Double) -> String { String(format: "%.0f%%", x * 100) }
 func printStatus() {
     let config = loadConfig()
     let ns = NightShiftReader()?.read()
-    let plan = makePlan(now: Date(), ns: ns, config: config)
+    let plan = makePlan(now: Date(), ns: ns, config: config, external: externalDisplayConnected())
     let state = readJSON(State.self, from: stateURL) ?? State()
     if let ns {
         let schedule = ns.mode == 0 ? "no schedule" : "schedule \(clock(ns.start)) to \(clock(ns.end))"
@@ -505,7 +524,8 @@ func printStatus() {
 func usage() {
     print("""
     nightshift-plus: keeps going where Night Shift stops. Takes out blue, then slowly deepens
-    to red-orange, following Night Shift's schedule. Brightness is left to you.
+    to red-orange, following Night Shift's schedule. Brightness is left to you. It pauses
+    while an external monitor is connected, since the tint can't be kept off it.
 
       status                 what it's doing now
       off                    stop for tonight (until Night Shift's next end time)

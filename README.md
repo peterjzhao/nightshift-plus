@@ -38,6 +38,11 @@ The command is installed at `~/bin/nightshift-plus`.
 
 To change the hours, change Night Shift's schedule; the helper follows it.
 
+It pauses while an external monitor (or a TV, or Sidecar) is connected and picks up again when it's
+unplugged. macOS's Color Filters apply to every screen at once, and the per-screen alternative (gamma
+tables) is broken on M5 Macs running macOS 26 (Apple FB22273730). While it's paused, Night Shift itself
+still warms every screen.
+
 Switching Color Filters off in System Settings > Accessibility > Display also stops it for tonight. macOS shows
 a "Color Filters" banner when it starts and when it ends.
 
